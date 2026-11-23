@@ -1,0 +1,21 @@
+{
+  "name": "K.F. Broderick",
+  "short_name": "Broderick",
+  "description": "Abstract landscape paintings by K.F. Broderick",
+  "start_url": "/",
+  "display": "browser",
+  "background_color": "#ECEDE7",
+  "theme_color": "#ECEDE7",
+  "icons": [
+    {
+      "src": "/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png"
+    },
+    {
+      "src": "/apple-touch-icon.png",
+      "sizes": "180x180",
+      "type": "image/png"
+    }
+  ]
+}

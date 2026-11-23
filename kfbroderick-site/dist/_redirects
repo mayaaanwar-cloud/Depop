@@ -1,0 +1,14 @@
+# Old Wix addresses → their new homes (keeps existing links and search rankings)
+/selected-work             /work/      301
+/selected-work/*           /work/      301
+/paintings                 /work/      301
+/portfolio-collections/*   /work/      301
+/shop                      /work/      301
+/home                      /           301
+/index.html                /           301
+
+# Wix template demo products that should never have been indexed: tell search engines they're gone for good
+/category/*                /404.html   410
+/product-page/*            /404.html   410
+/cart-page                 /404.html   410
+/checkout                  /404.html   410

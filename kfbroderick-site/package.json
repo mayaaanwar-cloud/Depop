@@ -1,0 +1,19 @@
+{
+  "name": "kfbroderick-site",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Portfolio website for the painter K.F. Broderick — static, fast, SEO-first.",
+  "type": "module",
+  "scripts": {
+    "build": "node build.mjs",
+    "preview": "node scripts/serve.mjs",
+    "dev": "node build.mjs && node scripts/serve.mjs"
+  },
+  "devDependencies": {
+    "esbuild": "0.25.12",
+    "sharp": "0.34.5"
+  },
+  "engines": {
+    "node": ">=18"
+  }
+}
