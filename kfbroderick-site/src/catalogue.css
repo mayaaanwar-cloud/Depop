@@ -1,0 +1,455 @@
+/* Portfolio catalogue: 11 × 8.5 in landscape sheets. Sized in container units
+   (cqw) so the on-screen preview and the printed PDF are the same layout. */
+
+.doc-bar {
+  padding-top: clamp(40px, 8vh, 104px);
+  padding-bottom: clamp(32px, 4vw, 56px);
+}
+.doc-bar .display {
+  margin-bottom: clamp(20px, 3vw, 36px);
+}
+.doc-bar__lede {
+  max-width: 44ch;
+  margin-bottom: 28px;
+  font-family: var(--sans);
+  font-size: 0.9375rem;
+  color: var(--ink-2);
+}
+.doc-bar__size {
+  opacity: 0.6;
+  font-weight: 400;
+}
+
+.doc {
+  display: grid;
+  justify-items: center;
+  gap: clamp(20px, 3vw, 40px);
+  padding: 0 var(--gutter) clamp(96px, 12vw, 180px);
+}
+.sheet {
+  container-type: inline-size;
+  position: relative;
+  width: min(100%, 1180px);
+  aspect-ratio: 11 / 8.5;
+  overflow: hidden;
+  background: #fff;
+  color: var(--ink);
+  box-shadow: 0 1px 2px rgba(21, 25, 21, 0.08), 0 24px 48px -28px rgba(21, 25, 21, 0.4);
+  -webkit-print-color-adjust: exact;
+  print-color-adjust: exact;
+}
+.sheet img {
+  display: block;
+}
+.sheet picture {
+  display: contents;
+}
+.sheet__k {
+  margin: 0 0 1.2cqw;
+  font-family: var(--sans);
+  font-size: 0.82cqw;
+  font-weight: 500;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--ink-3);
+}
+.sheet__top {
+  position: absolute;
+  top: 4cqw;
+  left: 5cqw;
+  right: 5cqw;
+  display: flex;
+  justify-content: space-between;
+  font-family: var(--sans);
+  font-size: 0.9cqw;
+  letter-spacing: 0.06em;
+  color: var(--ink-2);
+}
+.sheet__bottom {
+  top: auto;
+  bottom: 4cqw;
+}
+.sheet__foot {
+  position: absolute;
+  left: 5cqw;
+  right: 5cqw;
+  bottom: 2.6cqw;
+  display: flex;
+  justify-content: space-between;
+  font-family: var(--sans);
+  font-size: 0.78cqw;
+  color: var(--ink-2);
+  font-variant-numeric: lining-nums tabular-nums;
+}
+
+/* Cover */
+.sheet--cover {
+  background: #ecede7;
+}
+.hang {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 33cqw;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4.5cqw;
+  transform: translateY(-50%);
+}
+.hang::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 50%;
+  height: 1px;
+  background: rgba(21, 25, 21, 0.3);
+}
+.hang__item {
+  position: relative;
+  box-shadow: 0 0.6cqw 1.6cqw -0.8cqw rgba(21, 25, 21, 0.45);
+}
+.hang__item img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.cover__text {
+  position: absolute;
+  left: 5cqw;
+  right: 5cqw;
+  bottom: 9cqw;
+}
+.cover__name {
+  margin: 0 0 1cqw;
+  font-size: 7.4cqw;
+  font-weight: 300;
+  line-height: 0.95;
+  letter-spacing: -0.03em;
+}
+.cover__sub {
+  margin: 0;
+  font-size: 2.1cqw;
+  font-weight: 300;
+}
+.cover__sub em {
+  margin-left: 0.4em;
+  color: var(--ink-2);
+}
+
+/* Text page */
+.sheet--text {
+  display: grid;
+  grid-template-columns: 1.15fr 1fr;
+  gap: 6cqw;
+  padding: 6cqw 5cqw 7cqw;
+}
+.text__lead {
+  margin: 0 0 3.6cqw;
+  font-size: 2.05cqw;
+  font-weight: 300;
+  line-height: 1.24;
+}
+.text__body {
+  margin: 0;
+  font-size: 1.28cqw;
+  line-height: 1.55;
+  color: var(--ink-2);
+}
+.contents {
+  border-bottom: 1px solid var(--rule);
+}
+.contents li {
+  display: grid;
+  grid-template-columns: 6cqw 1fr auto;
+  align-items: baseline;
+  padding: 0.52cqw 0;
+  border-top: 1px solid var(--rule);
+  font-size: 1.1cqw;
+}
+.contents li span:first-child {
+  font-family: var(--sans);
+  font-size: 0.85cqw;
+  color: var(--ink-3);
+}
+.contents li span:last-child {
+  font-family: var(--sans);
+  font-size: 0.85cqw;
+  color: var(--ink-3);
+  font-variant-numeric: lining-nums tabular-nums;
+}
+
+/* Work pages */
+.sheet--work {
+  display: grid;
+  grid-template-columns: 61% 1fr;
+}
+.sheet__stage {
+  display: grid;
+  place-items: center;
+  padding: 5cqw;
+}
+.sheet__stage img {
+  width: min(100%, calc(62cqw * var(--ar)));
+  height: auto;
+  box-shadow: 0 0.1cqw 0.2cqw rgba(21, 25, 21, 0.1), 0 1.6cqw 3cqw -1.6cqw rgba(21, 25, 21, 0.5);
+}
+.sheet__label {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  padding: 5cqw 4.5cqw 7cqw;
+}
+.sheet__title {
+  margin: 0 0 0.6cqw;
+  font-size: 3cqw;
+  font-weight: 300;
+  line-height: 1.02;
+  letter-spacing: -0.02em;
+}
+.sheet__desc {
+  margin: 0 0 2.4cqw;
+  font-size: 1.6cqw;
+  font-style: italic;
+  color: var(--ink-2);
+}
+.sheet__facts {
+  margin: 0 0 2cqw;
+  border-bottom: 1px solid var(--rule);
+}
+.sheet__facts > div {
+  display: grid;
+  grid-template-columns: 7cqw 1fr;
+  gap: 1cqw;
+  padding: 0.62cqw 0;
+  border-top: 1px solid var(--rule);
+}
+.sheet__facts dt {
+  font-family: var(--sans);
+  font-size: 0.85cqw;
+  color: var(--ink-3);
+}
+.sheet__facts dd {
+  margin: 0;
+  font-size: 1.15cqw;
+}
+.sheet__note {
+  margin: 0 0 1.8cqw;
+  font-size: 1.15cqw;
+  line-height: 1.5;
+  color: var(--ink-2);
+}
+.sheet__pal {
+  display: flex;
+  gap: 0.3cqw;
+  margin: 0 0 1.4cqw;
+}
+.sheet__pal i {
+  width: 1.3cqw;
+  height: 1.3cqw;
+}
+.sheet__url {
+  margin: 0;
+  font-family: var(--sans);
+  font-size: 0.82cqw;
+  color: var(--ink-3);
+}
+
+/* Last page */
+.sheet--end {
+  display: grid;
+  grid-template-columns: 34% 1fr;
+  gap: 6cqw;
+  align-items: center;
+  padding: 7cqw 8cqw 8cqw 5cqw;
+  background: #ecede7;
+}
+.end__portrait {
+  aspect-ratio: 4 / 5;
+  overflow: hidden;
+}
+.end__portrait img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: 50% 22%;
+}
+.end__lead {
+  margin: 0 0 3cqw;
+  font-size: 3cqw;
+  font-weight: 300;
+  line-height: 1.12;
+  letter-spacing: -0.015em;
+}
+.end__fine {
+  margin: 0;
+  font-family: var(--sans);
+  font-size: 0.85cqw;
+  color: var(--ink-3);
+}
+
+/* Phones: the fixed sheets become a readable single column (print is unaffected). */
+@media screen and (max-width: 760px) {
+  .doc {
+    gap: 20px;
+    padding-inline: 0;
+  }
+  .sheet {
+    width: 100%;
+    aspect-ratio: auto;
+    box-shadow: none;
+  }
+  .sheet__k {
+    margin-bottom: 10px;
+    font-size: 11px;
+  }
+  .sheet__top,
+  .sheet__foot {
+    position: static;
+    font-size: 12px;
+  }
+  .sheet__foot {
+    padding: 0 20px 18px;
+  }
+  .sheet--cover {
+    display: flex;
+    flex-direction: column;
+    gap: 28px;
+    padding: 22px 20px 26px;
+  }
+  .sheet--cover .sheet__top {
+    padding: 0;
+  }
+  .hang {
+    position: relative;
+    top: auto;
+    transform: none;
+    gap: 14px;
+    padding: 24px 0;
+    margin-inline: -20px;
+  }
+  .hang__item {
+    height: calc(var(--h-m, 1) * 30vw) !important;
+  }
+  .cover__text {
+    position: static;
+  }
+  .cover__name {
+    font-size: 40px;
+  }
+  .cover__sub {
+    font-size: 18px;
+  }
+  .sheet--text,
+  .sheet--work,
+  .sheet--end {
+    display: block;
+    padding: 0;
+  }
+  .text__col {
+    padding: 24px 20px 4px;
+  }
+  .text__lead {
+    font-size: 21px;
+    margin-bottom: 28px;
+  }
+  .text__body,
+  .contents li {
+    font-size: 16px;
+  }
+  .contents li {
+    grid-template-columns: 48px 1fr auto;
+    padding: 6px 0;
+  }
+  .contents li span:first-child,
+  .contents li span:last-child {
+    font-size: 12px;
+  }
+  .sheet__stage {
+    padding: 28px 20px;
+  }
+  .sheet__stage img {
+    width: min(100%, calc(70vw * var(--ar)));
+  }
+  .sheet__label {
+    padding: 22px 20px 20px;
+  }
+  .sheet__title {
+    font-size: 28px;
+    margin-bottom: 6px;
+  }
+  .sheet__desc {
+    font-size: 18px;
+    margin-bottom: 20px;
+  }
+  .sheet__facts > div {
+    grid-template-columns: 84px 1fr;
+    gap: 12px;
+    padding: 8px 0;
+  }
+  .sheet__facts dt {
+    font-size: 12px;
+  }
+  .sheet__facts dd,
+  .sheet__note {
+    font-size: 16px;
+  }
+  .sheet__note {
+    margin-bottom: 16px;
+  }
+  .sheet__pal {
+    gap: 3px;
+    margin-bottom: 12px;
+  }
+  .sheet__pal i {
+    width: 14px;
+    height: 14px;
+  }
+  .sheet__url,
+  .end__fine {
+    font-size: 12px;
+  }
+  .sheet--end {
+    padding: 24px 20px;
+  }
+  .end__portrait {
+    width: 62%;
+    margin-bottom: 24px;
+  }
+  .end__lead {
+    font-size: 24px;
+    margin-bottom: 20px;
+  }
+}
+
+@media print {
+  @page {
+    size: 11in 8.5in;
+    margin: 0;
+  }
+  .site-header,
+  .site-footer,
+  .skip,
+  .doc-bar,
+  .toast {
+    display: none !important;
+  }
+  body {
+    background: #fff;
+  }
+  .doc {
+    display: block;
+    padding: 0;
+  }
+  .sheet {
+    width: 11in;
+    height: 8.5in;
+    aspect-ratio: auto;
+    box-shadow: none;
+    break-after: page;
+  }
+  .sheet:last-child {
+    break-after: auto;
+  }
+}

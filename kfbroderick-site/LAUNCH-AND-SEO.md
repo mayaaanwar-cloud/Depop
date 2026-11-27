@@ -23,7 +23,10 @@ These are what Google and visitors were actually seeing.
 - **Structured data (JSON-LD)** on every page: `Person` (the artist), `WebSite`, `CreativeWorkSeries`, `CollectionPage` with an `ItemList`, `ProfilePage`, `ContactPage`, and breadcrumbs. This helps Google understand that *K.F. Broderick is an artist* and that *these are her artworks*.
 - **Image SEO**: descriptive alt text, keyword filenames (`abstract-landscape-no-4-….webp`), an **image sitemap** (50 images), and `max-image-preview:large`.
 - **Share cards**: every page has a designed 1200×630 preview (the work hung on the site's centre line) for iMessage, Instagram DMs, Facebook, LinkedIn, Pinterest and X.
-- **Speed and quality**: Lighthouse scores **SEO 100, Accessibility 100, Best Practices 100** on every page, and **Performance 91–100** on a throttled mobile connection. Zero layout shift. Page speed is a ranking signal.
+- **Speed and quality**: Lighthouse scores **SEO 100, Accessibility 100, Best Practices 100** on every public page, and **Performance 89–100** on a throttled mobile connection. Zero layout shift. Page speed is a ranking signal.
+- **Products once priced**: when a work is marked available with a price, its structured data also becomes a `Product` with an `Offer`, so it can appear in shopping results.
+- **Feed and AI search**: `/feed.xml` (an Atom feed of the works) and `/llms.txt` (a plain-language map of the site for AI assistants and answer engines).
+- **Colour browsing**: `/work/?colour=blues`-style links are shareable, and people really do search for art by colour to suit a room.
 - **301 redirects** from the old addresses (`/selected-work`, `/portfolio-collections/…`, `/shop`) to their new homes, so existing links and rankings carry over.
 - `robots.txt`, `sitemap.xml`, canonical tags, security headers, and long-term caching for images and fonts.
 
@@ -52,6 +55,15 @@ These are also set in `netlify.toml`.
 
 Spam protection is built in with a hidden honeypot field.
 
+The same switch also turns on the **studio list** (the footer sign-up). Sign-ups collect under **Forms → studio-list**, and you can export them as a CSV at any time to import into Mailchimp, Buttondown or similar when she sends her first update. To hide the sign-up, set `studioList: false` in `site.config.mjs`.
+
+### B2. Optional: let people buy directly
+
+1. Create a free [Stripe](https://stripe.com) account, then go to **Payment Links → New**. Add the painting with its price, require a shipping address, and limit the quantity to 1.
+2. Copy the link (`https://buy.stripe.com/…`) into that work's `buyUrl` in `content/artworks.mjs`, and set `status: 'available'` and `price`.
+3. Rebuild and redeploy. The work now shows **Buy now** (with "Ask a question" beneath), and its structured data becomes a priced product.
+4. When it sells, set `status: 'sold'`. The button disappears and the page offers "Ask about similar work".
+
 ### C. Move the domain from Wix
 
 1. In Netlify, open **Domain management → Add a domain** and enter `www.kfbroderick.com`. Set it as the primary domain; Netlify will also redirect `kfbroderick.com` to it.
@@ -72,11 +84,19 @@ Spam protection is built in with a hidden honeypot field.
 
 Paste the URL into a message to yourself (iMessage, WhatsApp, Slack). You should see the painting card, not a blank preview.
 
+### F. Before every deploy
+
+```bash
+npm run check
+```
+
+It builds the site and fails loudly on any broken link, missing alt text, invalid HTML, duplicate title or malformed structured data.
+
 ## 4. What to get from her (each item makes the site meaningfully better)
 
 1. **High-resolution photos of each painting.** This is the biggest single upgrade. The originals on Wix were only **640 px** wide, so the site currently shows them at modest "on the wall" sizes, deliberately, to keep them sharp. Shoot each one straight-on, in daylight, filling the frame, at **2400 px or more** on the long edge. Drop each into `assets/originals/` with the same filename and rebuild; everything scales up automatically.
 2. **Real titles** (if she has them). The site uses *"Abstract Landscape No. 1–16"*, from the series name she used on Wix, with short descriptive subtitles. Rename them freely in `content/artworks.mjs`. Keep each `slug` so the links don't break.
-3. **Medium, size and year for each work**, plus **availability and prices** if she wants them shown. These fill the wall labels and the structured data, and help long-tail searches like "abstract landscape acrylic 24 x 36".
+3. **Medium, size and year for each work**, plus **availability and prices** if she wants them shown. These fill the wall labels and the structured data, and help long-tail searches like "abstract landscape acrylic 24 x 36". Sizes also switch on the true-scale **"View in a room"** for each work.
 4. **Her real email and Instagram handle**, for `site.config.mjs`.
 5. **Bio facts**: where she's based, background, exhibitions, education, press. The About page and CV sections appear automatically once filled in. Only verified facts are on the site now; nothing was invented.
 6. **A proper portrait**, ideally in the studio or with the work. The current one is a phone selfie from the old site.

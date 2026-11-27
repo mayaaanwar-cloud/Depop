@@ -24,6 +24,10 @@ export default {
   email: '',          // e.g. 'studio@kfbroderick.com'
   instagram: '',      // handle only, e.g. 'kfbroderick'
 
+  // Footer sign-up for occasional news of new work and shows. Sign-ups arrive in
+  // Netlify → Forms → "studio-list" (exportable as CSV). Set to false to hide it.
+  studioList: true,
+
   // ——— CV (each list hides itself when empty) ——————————————————————
   // Example entry: { year: '2025', text: 'Coastal Light, Coastside Gallery, Half Moon Bay (group)' }
   exhibitions: [],

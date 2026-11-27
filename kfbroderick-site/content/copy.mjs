@@ -29,6 +29,12 @@ export default {
     success: 'Thank you — your message is on its way.',
   },
 
+  studioList: {
+    label: 'Studio list',
+    text: 'An occasional email when new work is finished or shown. Your address is never shared.',
+    success: "Thank you — you're on the studio list.",
+  },
+
   inquire: {
     heading: ['Interested in a work?', '*Get in touch.*'],
     text: 'For questions about a painting, collaborations, or simply to say hello.',

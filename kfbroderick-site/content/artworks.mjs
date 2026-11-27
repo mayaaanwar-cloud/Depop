@@ -17,6 +17,9 @@
  *   size         e.g. { w: 24, h: 36, unit: 'in' }    — hidden if empty
  *   status       '' (shows "Inquire"), 'available', 'reserved', 'sold', 'nfs'
  *   price        e.g. 1800 (USD). Only shown when status is 'available'.
+ *   buyUrl       Optional checkout link, e.g. a Stripe Payment Link
+ *                (https://buy.stripe.com/…). With status 'available' and a price,
+ *                the work shows a "Buy now" button; otherwise visitors inquire.
  */
 
 export const series = {
@@ -139,7 +142,7 @@ export const artworks = [
     description:
       'Dark trees drip down into a field of luminous chartreuse under a grey, unsettled sky.',
   },
-].map((a) => ({ year: '', medium: '', size: null, status: '', price: null, ...a }));
+].map((a) => ({ year: '', medium: '', size: null, status: '', price: null, buyUrl: '', ...a }));
 
 /** Works shown in the "Selected" spread on the home page, by number (1-based). */
 export const featured = [3, 2, 5, 16];

@@ -8,6 +8,70 @@
     set(k, v) { try { localStorage.setItem(k, v); } catch { /* private mode */ } },
   };
 
+  /* ——— Toast: one quiet status message at a time ——— */
+  let toastEl, toastTimer;
+  const toast = (html) => {
+    if (!toastEl) {
+      toastEl = d.createElement('div');
+      toastEl.className = 'toast';
+      toastEl.setAttribute('role', 'status');
+      toastEl.setAttribute('aria-live', 'polite');
+      d.body.appendChild(toastEl);
+    }
+    toastEl.innerHTML = html;
+    toastEl.classList.add('is-on');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => toastEl.classList.remove('is-on'), 4200);
+  };
+
+  /* ——— Shortlist: collectors save works, then ask about all of them in one message ——— */
+  const SL = 'kfb-shortlist';
+  const shortlist = {
+    read() {
+      try {
+        const v = JSON.parse(localStorage.getItem(SL) || '[]');
+        return Array.isArray(v) ? v.filter((x) => typeof x === 'string').slice(0, 50) : [];
+      } catch { return []; }
+    },
+    write(list) {
+      try { localStorage.setItem(SL, JSON.stringify(list)); } catch { /* private mode: still works for this page */ }
+      shortlist.mem = list;
+      syncShortlist();
+    },
+    mem: null,
+  };
+  const currentList = () => shortlist.mem || shortlist.read();
+  const syncShortlist = () => {
+    const list = currentList();
+    d.querySelectorAll('[data-save]').forEach((b) => {
+      b.hidden = false;
+      b.setAttribute('aria-pressed', String(list.includes(b.dataset.save)));
+    });
+    root.classList.toggle('has-sl', list.length > 0);
+    const nav = d.querySelector('[data-saved-nav]');
+    if (nav) {
+      nav.hidden = list.length === 0;
+      nav.querySelector('[data-saved-count]').textContent = list.length;
+      nav.querySelector('a').setAttribute('aria-label', `Shortlist: ${list.length} ${list.length === 1 ? 'work' : 'works'}`);
+    }
+    d.dispatchEvent(new CustomEvent('shortlist:change', { detail: list }));
+  };
+  d.addEventListener('click', (e) => {
+    const b = e.target.closest('[data-save]');
+    if (!b) return;
+    e.preventDefault();
+    const list = [...currentList()];
+    const i = list.indexOf(b.dataset.save);
+    if (i >= 0) list.splice(i, 1); else list.push(b.dataset.save);
+    shortlist.write(list);
+    const n = list.length;
+    toast(i >= 0
+      ? `Removed from your shortlist${n ? ` · ${n} ${n === 1 ? 'work' : 'works'}` : ''}`
+      : `Saved to your shortlist · ${n} ${n === 1 ? 'work' : 'works'} <a href="/contact/#shortlist">Inquire</a>`);
+  });
+  addEventListener('storage', (e) => { if (e.key === SL) { shortlist.mem = null; syncShortlist(); } });
+  syncShortlist();
+
   /* ——— Header: tucks away on scroll down, returns on scroll up ——— */
   const header = d.querySelector('[data-header]');
   if (header) {
@@ -162,6 +226,124 @@
     }
   }
 
+  /* ——— Work: filter by colour family and format (state lives in the URL, so it's shareable) ——— */
+  const filters = d.querySelector('[data-filters]');
+  if (filters && cat) {
+    filters.hidden = false;
+    const items = [...cat.querySelectorAll('.cat__item')];
+    const status = filters.querySelector('[data-filter-status]');
+    const empty = cat.querySelector('[data-empty]');
+    const params = new URLSearchParams(location.search);
+    const state = { colour: params.get('colour') || '', format: params.get('format') || '' };
+    const valid = (k, v) => !v || !!filters.querySelector(`[data-filter="${k}"][data-value="${CSS.escape(v)}"]`);
+    if (!valid('colour', state.colour)) state.colour = '';
+    if (!valid('format', state.format)) state.format = '';
+
+    const apply = () => {
+      let shown = 0;
+      items.forEach((li) => {
+        const ok = (!state.colour || li.dataset.colours.split(' ').includes(state.colour)) &&
+          (!state.format || li.dataset.format === state.format);
+        li.hidden = !ok;
+        if (ok) { shown++; li.classList.add('is-in'); }
+      });
+      filters.querySelectorAll('[data-filter]').forEach((b) =>
+        b.setAttribute('aria-pressed', String(state[b.dataset.filter] === b.dataset.value)));
+      status.textContent = shown === items.length ? `${items.length} works` : `${shown} of ${items.length} works`;
+      empty.hidden = shown > 0;
+      const q = new URLSearchParams(location.search);
+      ['colour', 'format'].forEach((k) => (state[k] ? q.set(k, state[k]) : q.delete(k)));
+      history.replaceState(null, '', `${location.pathname}${q.toString() ? `?${q}` : ''}${location.hash}`);
+    };
+    const run = () => {
+      if (reduce || !d.startViewTransition) return apply();
+      cat.classList.add('is-filtering');
+      root.classList.add('vt-local');
+      const t = d.startViewTransition(apply);
+      // A transition is skipped when clicks come faster than the animation: clean up either way.
+      const done = () => { cat.classList.remove('is-filtering'); root.classList.remove('vt-local'); };
+      t.ready.catch(done);
+      t.finished.then(done, done);
+    };
+    filters.addEventListener('click', (e) => {
+      const b = e.target.closest('[data-filter]');
+      if (!b || state[b.dataset.filter] === b.dataset.value) return;
+      state[b.dataset.filter] = b.dataset.value;
+      run();
+    });
+    empty.querySelector('[data-filter-clear]').addEventListener('click', () => { state.colour = state.format = ''; run(); });
+    if (state.colour || state.format) apply();
+  }
+
+  /* ——— Single work: choose a wall colour; see it to scale in a room ——— */
+  const stage = d.querySelector('[data-stage]');
+  const bar = d.querySelector('[data-stage-bar]');
+  if (stage && bar) {
+    bar.hidden = false;
+    const setWall = (v, save) => {
+      stage.dataset.wall = v;
+      bar.querySelectorAll('[data-wall-colour]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.wallColour === v)));
+      if (save) store.set('kfb-wall', v);
+    };
+    const savedWall = store.get('kfb-wall');
+    if (savedWall && bar.querySelector(`[data-wall-colour="${CSS.escape(savedWall)}"]`)) setWall(savedWall);
+    bar.addEventListener('click', (e) => {
+      const b = e.target.closest('[data-wall-colour]');
+      if (b) setWall(b.dataset.wallColour, true);
+    });
+
+    const roomBtn = bar.querySelector('[data-room]');
+    const scene = stage.querySelector('[data-room-scene]');
+    if (roomBtn && scene) {
+      const W = parseFloat(stage.dataset.wIn), H = parseFloat(stage.dataset.hIn);
+      const art = scene.querySelector('.room__art');
+      const sofa = scene.querySelector('.room__sofa');
+      const floor = scene.querySelector('.room__floor');
+      // The scene is a 150″ × 100″ slice of wall. Paintings hang centred at 57″,
+      // or at least 9″ above the sofa back — the usual curatorial rules.
+      const layout = () => {
+        const sw = stage.clientWidth, sh = stage.clientHeight;
+        const floorPx = Math.round(sh * 0.14);
+        const ppi = Math.min(sw / 150, (sh - floorPx) / Math.max(100, H + 50));
+        const centre = Math.max(57, 33 + 9 + H / 2);
+        floor.style.height = `${floorPx}px`;
+        sofa.style.width = `${84 * ppi}px`;
+        sofa.style.bottom = `${floorPx}px`;
+        art.style.width = `${W * ppi}px`;
+        art.style.height = `${H * ppi}px`;
+        art.style.bottom = `${floorPx + (centre - H / 2) * ppi}px`;
+      };
+      roomBtn.addEventListener('click', () => {
+        const on = roomBtn.getAttribute('aria-pressed') !== 'true';
+        roomBtn.setAttribute('aria-pressed', String(on));
+        stage.classList.toggle('is-room', on);
+        scene.hidden = !on;
+        if (on) layout();
+      });
+      addEventListener('resize', () => { if (!scene.hidden) layout(); });
+    }
+  }
+
+  /* ——— Share (native sheet on phones, copy link elsewhere) and print a tear sheet ——— */
+  const shareBtn = d.querySelector('[data-share]');
+  if (shareBtn) {
+    shareBtn.hidden = false;
+    shareBtn.addEventListener('click', async () => {
+      const data = { title: shareBtn.dataset.shareTitle, url: location.href.split('#')[0] };
+      if (navigator.share) {
+        try { await navigator.share(data); } catch { /* dismissed */ }
+        return;
+      }
+      try { await navigator.clipboard.writeText(data.url); toast('Link copied'); }
+      catch { prompt('Copy this link:', data.url); }
+    });
+  }
+  const printBtn = d.querySelector('[data-print]');
+  if (printBtn) {
+    printBtn.hidden = false;
+    printBtn.addEventListener('click', () => print());
+  }
+
   /* ——— Single work: lightbox + arrow-key navigation ——— */
   const zoom = d.querySelector('[data-zoom]');
   const lb = d.querySelector('[data-lightbox]');
@@ -203,8 +385,59 @@
     if (fromQuery && works[fromQuery]) { sel.value = works[fromQuery].t; showCard(fromQuery); }
     sel.addEventListener('change', () => {
       const slug = sel.selectedOptions[0]?.dataset.slug;
-      if (slug) showCard(slug); else { card.hidden = true; msg.placeholder = ''; }
+      if (slug) showCard(slug); else { card.hidden = true; msg.placeholder = slug === undefined && sel.value === SHORT ? listPlaceholder : ''; }
     });
+
+    // The shortlist travels with the message.
+    const SHORT = 'Works on my shortlist';
+    const listPlaceholder = 'For example: are these available, and could they ship to …?';
+    const box = form.querySelector('[data-shortlist]');
+    const listEl = box.querySelector('[data-shortlist-list]');
+    const hiddenList = form.querySelector('input[name="shortlist"]');
+    let shortOpt = null;
+    const renderShortlist = () => {
+      const list = currentList().filter((s) => works[s]);
+      box.hidden = list.length === 0;
+      box.querySelector('[data-shortlist-n]').textContent = list.length ? `(${list.length})` : '';
+      listEl.replaceChildren(...list.map((slug) => {
+        const w = works[slug];
+        const li = d.createElement('li');
+        const a = d.createElement('a');
+        a.href = w.url;
+        const im = d.createElement('img');
+        im.src = w.src; im.alt = ''; im.style.aspectRatio = w.r; im.loading = 'lazy';
+        const txt = d.createElement('span');
+        txt.innerHTML = '<span class="no"></span><span class="t"></span>';
+        txt.firstChild.textContent = `No. ${w.n}`;
+        txt.lastChild.textContent = w.d;
+        a.append(im, txt);
+        const rm = d.createElement('button');
+        rm.type = 'button';
+        rm.className = 'shortlist__rm';
+        rm.dataset.save = slug;
+        rm.setAttribute('aria-label', `Remove No. ${w.n} from your shortlist`);
+        rm.textContent = 'Remove';
+        li.append(a, rm);
+        return li;
+      }));
+      hiddenList.value = list.map((s) => `No. ${works[s].n} — ${works[s].t} (${works[s].d})`).join('; ');
+      if (list.length && !shortOpt) {
+        shortOpt = new Option(SHORT, SHORT);
+        sel.add(shortOpt, 1);
+        if (!fromQuery && sel.value === 'General inquiry') { sel.value = SHORT; msg.placeholder = listPlaceholder; }
+      } else if (!list.length && shortOpt) {
+        if (sel.value === SHORT) sel.value = 'General inquiry';
+        shortOpt.remove(); shortOpt = null;
+      }
+    };
+    box.querySelector('[data-shortlist-clear]').addEventListener('click', () => {
+      shortlist.write([]);
+      toast('Shortlist cleared');
+    });
+    d.addEventListener('shortlist:change', renderShortlist);
+    renderShortlist();
+    // Arriving from the "Inquire" link in the toast or header lands on the list.
+    if (location.hash === '#shortlist' && !box.hidden) box.scrollIntoView({ block: 'center' });
 
     const required = [...form.querySelectorAll('input[required], textarea[required]')];
     const check = (el) => {
@@ -240,6 +473,7 @@
         [...form.children].forEach((c) => { if (!c.hasAttribute('data-done')) c.hidden = true; });
         const done = form.querySelector('[data-done]');
         done.hidden = false; done.focus();
+        if (hiddenList.value) shortlist.write([]); // sent — start a fresh list
       } catch {
         const email = form.dataset.email;
         status.textContent = email
@@ -247,6 +481,45 @@
           : "Sorry — that didn't send. Please try again in a moment.";
         status.classList.add('is-error');
         btn.disabled = false; label.textContent = 'Send message';
+      }
+    });
+  }
+
+  /* ——— Studio list sign-up (footer, every page) ——— */
+  const list = d.querySelector('[data-list-form]');
+  if (list) {
+    const email = list.querySelector('input[type="email"]');
+    const statusEl = list.querySelector('[data-list-status]');
+    const label = list.querySelector('[data-list-label]');
+    list.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      statusEl.classList.remove('is-error');
+      if (!email.value.trim() || !email.checkValidity()) {
+        statusEl.textContent = 'Please enter a valid email address.';
+        statusEl.classList.add('is-error');
+        email.setAttribute('aria-invalid', 'true');
+        email.focus();
+        return;
+      }
+      email.removeAttribute('aria-invalid');
+      label.textContent = 'Joining…';
+      list.querySelector('button').disabled = true;
+      try {
+        const res = await fetch('/', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+          body: new URLSearchParams(new FormData(list)).toString(),
+        });
+        if (!res.ok) throw new Error(String(res.status));
+        list.classList.add('is-done');
+        statusEl.textContent = "Thank you — you're on the list.";
+        email.value = '';
+      } catch {
+        statusEl.textContent = "Sorry — that didn't go through. Please try again.";
+        statusEl.classList.add('is-error');
+      } finally {
+        label.textContent = 'Join';
+        list.querySelector('button').disabled = false;
       }
     });
   }

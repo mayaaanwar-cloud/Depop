@@ -14,6 +14,7 @@ import crypto from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import sharp from 'sharp';
 import { transform } from 'esbuild';
+import { createRequire } from 'node:module';
 
 import config from './site.config.mjs';
 import copy from './content/copy.mjs';
@@ -30,6 +31,9 @@ const t0 = performance.now();
 
 const slugify = (s) =>
   s.toLowerCase().normalize('NFKD').replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+/** The first candidate that fits in a search snippet (~160 characters); otherwise trim at a word. */
+const fitDescription = (candidates, max = 160) =>
+  candidates.find((c) => c.length <= max) ?? candidates.at(-1).slice(0, max - 1).replace(/\s+\S*$/, '') + '…';
 const hash = (buf, n = 8) => crypto.createHash('sha1').update(buf).digest('hex').slice(0, n);
 const write = async (rel, data) => {
   const file = path.join(DIST, rel);
@@ -81,7 +85,39 @@ function samplePalette(raw, k = 5) {
     .map((c, j) => ({ c, n: counts[j] }))
     .filter((x) => x.n > 0)
     .sort((a, b) => b.n - a.n)
-    .map((x) => hex(x.c));
+    .map((x) => ({ hex: hex(x.c), w: x.n / px.length }));
+}
+
+/**
+ * Sort a painting into colour families from its sampled palette, so visitors can
+ * browse by colour. A work can belong to several (e.g. "Blues" and "Greens").
+ */
+export const COLOUR_FAMILIES = [
+  { id: 'greens', label: 'Greens', swatch: '#6f9a3c' },
+  { id: 'blues', label: 'Blues', swatch: '#4f8db0' },
+  { id: 'warm', label: 'Warm', swatch: '#d9774a' },
+  { id: 'neutrals', label: 'Greys & neutrals', swatch: '#a7a69d' },
+];
+function colourFamilies(weighted) {
+  const score = { greens: 0, blues: 0, warm: 0, neutrals: 0 };
+  for (const { hex, w } of weighted) {
+    const [r, g, b] = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255);
+    const max = Math.max(r, g, b), min = Math.min(r, g, b), l = (max + min) / 2, d = max - min;
+    const s = d === 0 ? 0 : d / (1 - Math.abs(2 * l - 1));
+    let h = 0;
+    if (d) h = max === r ? 60 * (((g - b) / d) % 6) : max === g ? 60 * ((b - r) / d + 2) : 60 * ((r - g) / d + 4);
+    if (h < 0) h += 360;
+    const warmHue = h < 62 || h >= 290;
+    // Greys, near-whites, near-blacks, pale tints and sandy/taupe tones all read as neutral.
+    if (s < 0.16 || l > 0.92 || l < 0.1 || (l > 0.78 && s < 0.32) || (warmHue && s < 0.25)) score.neutrals += w;
+    else if (warmHue) score.warm += w;
+    else if (h < 165) score.greens += w;
+    else score.blues += w;
+  }
+  const top = Object.entries(score).sort((a, b) => b[1] - a[1])[0][0];
+  // Colour families count from ~a fifth of the canvas; neutrals only when they dominate.
+  const min = { greens: 0.18, blues: 0.18, warm: 0.12, neutrals: 0.5 };
+  return COLOUR_FAMILIES.map((f) => f.id).filter((id) => id === top || score[id] >= min[id]);
 }
 
 async function processImage(src, name, widths = [240, 360, 480, 640, 800, 1024, 1280, 1600, 2000, 2400]) {
@@ -115,7 +151,12 @@ async function processImage(src, name, widths = [240, 360, 480, 640, 800, 1024, 
   const jpg = `${name}-${h6}-${jpgW}.jpg`;
   await write(`images/${jpg}`, await sharp(buf).rotate().resize({ width: jpgW }).jpeg({ quality: 84, mozjpeg: true }).toBuffer());
 
-  return { src, buf, w: W, h: H, aspect: W / H, sources, palette: samplePalette(data), jpg: `/images/${jpg}`, hash: h6 };
+  const weighted = samplePalette(data);
+  return {
+    src, buf, w: W, h: H, aspect: W / H, sources, jpg: `/images/${jpg}`, hash: h6,
+    palette: weighted.map((p) => p.hex),
+    families: colourFamilies(weighted),
+  };
 }
 
 /** 1200×630 share card: the work(s) hung on a centre line on the site's paper colour. */
@@ -167,9 +208,10 @@ async function buildAssets() {
   const js = (await transform(src, { loader: 'js', minify: true, target: 'es2020' })).code;
   const jsName = `/assets/site.${hash(js)}.js`;
   await write(jsName, js);
-  // The stylesheet is small (~5 KB compressed), so it is inlined into every page:
+  const catalogueCss = (await transform(await fs.readFile(path.join(ROOT, 'src/catalogue.css'), 'utf8'), { loader: 'css', minify: true })).code;
+  // The stylesheet is small (~6 KB compressed), so it is inlined into every page:
   // no render-blocking request, faster first paint.
-  return { inlineCss: css.trim(), js: jsName, fonts };
+  return { inlineCss: css.trim(), catalogueCss: catalogueCss.trim(), js: jsName, fonts };
 }
 
 async function buildIcons() {
@@ -250,12 +292,15 @@ function schema(site, works, portrait) {
       node.height = { '@type': 'QuantitativeValue', value: a.size.h, unitCode: u };
     }
     if (a.status === 'available' && a.price) {
+      // Priced, available works are also Products, so they're eligible for shopping results.
+      node['@type'] = ['VisualArtwork', 'Product'];
+      node.brand = { '@type': 'Brand', name: site.name };
       node.offers = {
         '@type': 'Offer',
         price: a.price,
         priceCurrency: 'USD',
         availability: 'https://schema.org/InStock',
-        url: site.url + a.url,
+        url: a.buyUrl || site.url + a.url,
         seller: { '@id': id('artist') },
       };
     }
@@ -264,6 +309,65 @@ function schema(site, works, portrait) {
   const graph = (nodes) => ({ '@context': 'https://schema.org', '@graph': nodes });
   return { person, website, seriesNode, crumbs, artworkNode, graph, id };
 }
+
+/* ——— Portfolio PDF ——————————————————————————————————————————————————
+   Printed from /catalogue/ with headless Chromium when Playwright is available
+   (e.g. on your computer). The PDF is kept in assets/downloads/ and committed,
+   so hosts without a browser (like Netlify) simply reuse it. */
+
+const PDF_NAME = 'kfbroderick-abstract-landscapes-portfolio.pdf';
+const PDF_SRC = path.join(ROOT, 'assets/downloads', PDF_NAME);
+const mb = (bytes) => `${(bytes / 1024 / 1024).toFixed(1)} MB`;
+const MIME = { '.html': 'text/html', '.css': 'text/css', '.js': 'text/javascript', '.webp': 'image/webp', '.jpg': 'image/jpeg', '.png': 'image/png', '.svg': 'image/svg+xml', '.woff2': 'font/woff2' };
+
+const portfolioPdf = {
+  async existing() {
+    return existsSync(PDF_SRC) ? { url: `/downloads/${PDF_NAME}`, size: mb((await fs.stat(PDF_SRC)).size) } : null;
+  },
+  async generate() {
+    if (process.env.SKIP_PDF) return null;
+    let chromium;
+    try {
+      ({ chromium } = createRequire(import.meta.url)('playwright'));
+    } catch {
+      console.log('  (Playwright not installed here — reusing the committed portfolio PDF)');
+      return null;
+    }
+    let browser;
+    try {
+      browser = await chromium.launch();
+    } catch (err) {
+      console.log(`  (Couldn't start a browser for the portfolio PDF — reusing the committed one. ${err.message.split('\n')[0]})`);
+      return null;
+    }
+    try {
+      const pg = await browser.newPage();
+      // Serve dist/ straight from disk; no server needed.
+      await pg.route('http://portfolio.local/**', async (route) => {
+        let p = path.join(DIST, decodeURIComponent(new URL(route.request().url()).pathname));
+        if (p.endsWith(path.sep) || p.endsWith('/')) p = path.join(p, 'index.html');
+        try {
+          await route.fulfill({ body: await fs.readFile(p), contentType: MIME[path.extname(p)] || 'application/octet-stream' });
+        } catch {
+          await route.fulfill({ status: 404, body: '' });
+        }
+      });
+      // Print media from the start, so <picture> picks the JPEG (Chrome embeds JPEG as-is: a small PDF).
+      await pg.emulateMedia({ media: 'print' });
+      await pg.goto('http://portfolio.local/catalogue/', { waitUntil: 'networkidle' });
+      await pg.evaluate(() => document.fonts.ready);
+      const pdf = await pg.pdf({ preferCSSPageSize: true, printBackground: true, tagged: true, outline: false });
+      await fs.mkdir(path.dirname(PDF_SRC), { recursive: true });
+      await fs.writeFile(PDF_SRC, pdf);
+      return { url: `/downloads/${PDF_NAME}`, size: mb(pdf.length) };
+    } finally {
+      await browser.close();
+    }
+  },
+  async publish() {
+    await write(`downloads/${PDF_NAME}`, await fs.readFile(PDF_SRC));
+  },
+};
 
 /* ——— Build ——————————————————————————————————————————————————————— */
 
@@ -279,7 +383,8 @@ async function main() {
   for (const [i, a] of artworks.entries()) {
     const slug = a.slug || slugify(a.title);
     const image = await processImage(findSource(slug), slug);
-    works.push({ ...a, n: i + 1, slug, url: `/work/${slug}/`, image });
+    const format = image.aspect > 1.05 ? 'horizontal' : image.aspect < 0.95 ? 'vertical' : 'square';
+    works.push({ ...a, n: i + 1, slug, url: `/work/${slug}/`, image, format, families: image.families });
   }
   const portrait = await processImage(findSource('portrait'), `${slugify(config.name)}-portrait`, [480, 720, 960, 1200]);
 
@@ -289,15 +394,23 @@ async function main() {
   for (const a of works) a.share = await shareCard([a.image], a.slug);
   const aboutCard = await shareCard([portrait, byNum(featuredNums[0]).image], 'about');
 
-  const site = { ...config, copy, series, assets, defaultOg: homeCard };
+  const site = { ...config, copy, series, assets, defaultOg: homeCard, families: COLOUR_FAMILIES };
+  if (process.argv.includes('--verbose')) {
+    console.table(works.map((a) => ({ no: a.n, descriptor: a.descriptor, format: a.format, colours: a.families.join(', '), palette: a.image.palette.join(' ') })));
+  }
   const S = schema(site, works, portrait);
+  // Pages are collected first, then rendered (twice if the portfolio PDF is regenerated,
+  // so every link to it shows the final file size). A body may be a function.
   const pages = [];
-  const page = async (p) => {
-    pages.push(p);
-    const html = T.layout(site, p);
-    const file = p.file || (p.path === '/' ? 'index.html' : `${p.path.replace(/^\//, '')}index.html`);
-    await write(file, html);
+  const page = (p) => { pages.push(p); };
+  const renderAll = async () => {
+    for (const p of pages) {
+      const html = T.layout(site, { ...p, body: typeof p.body === 'function' ? p.body() : p.body });
+      const file = p.file || (p.path === '/' ? 'index.html' : `${p.path.replace(/^\//, '')}index.html`);
+      await write(file, html);
+    }
   };
+  site.catalogue = await portfolioPdf.existing();
 
   const nameDesc = `${site.name}: abstract landscape paintings of the California coast`;
 
@@ -305,7 +418,7 @@ async function main() {
     path: '/',
     title: `${site.name} — Abstract Landscape Paintings · Half Moon Bay, California`,
     ogTitle: `${site.name} — Abstract landscapes of the California coast`,
-    description: `Abstract, expressive landscape paintings by ${site.name} — fields, tree lines, water and fog from the coast in and around Half Moon Bay, California. View the series and inquire about available work.`,
+    description: `Abstract, expressive landscape paintings by ${site.name}: fields, tree lines, water and fog from the coast around Half Moon Bay, California.`,
     ogAlt: `Three abstract landscape paintings by ${site.name}, hung on a common centre line`,
     body: T.home(site, works, featuredNums.map(byNum), portrait),
     bodyClass: 'page-home',
@@ -319,7 +432,7 @@ async function main() {
     title: `Work — ${series.name} | ${site.name}`,
     description: `All ${works.length} paintings in ${site.name}'s ${series.name} series: poured, dripped and dragged colour drawn from the coast around Half Moon Bay, California.`,
     ogAlt: nameDesc,
-    body: T.workIndex(site, works),
+    body: () => T.workIndex(site, works),
     bodyClass: 'page-work',
     jsonld: [
       S.graph([
@@ -354,7 +467,7 @@ async function main() {
       path: a.url,
       title: `${a.title} (${a.descriptor}) — ${site.name}`,
       ogTitle: `${a.title} — ${a.descriptor}`,
-      description: `${a.description} ${facts ? facts + '. ' : ''}From ${series.name}, ${series.place}, by ${site.name}.`.slice(0, 300),
+      description: fitDescription([`${a.description} ${facts ? facts + '. ' : ''}By ${site.name}, ${series.place}.`, `${a.description} By ${site.name}.`, a.description]),
       ogImage: a.share,
       ogAlt: a.alt,
       ogType: 'article',
@@ -373,7 +486,7 @@ async function main() {
     ogImage: aboutCard,
     ogAlt: `Portrait of ${site.name} beside one of her paintings`,
     ogType: 'profile',
-    body: T.about(site, portrait, works),
+    body: () => T.about(site, portrait, works),
     bodyClass: 'page-about',
     jsonld: [
       S.graph([
@@ -410,14 +523,44 @@ async function main() {
   });
 
   await page({
+    path: '/catalogue/',
+    title: `Portfolio — ${series.name} | ${site.name}`,
+    description: `The complete ${series.name} series by ${site.name} as a printable portfolio, with a PDF download for galleries, curators and collectors.`,
+    ogAlt: nameDesc,
+    body: () => T.catalogue(site, works, portrait, shareTrio.map(byNum)),
+    extraCss: site.assets.catalogueCss,
+    bodyClass: 'page-catalogue',
+    noindex: true,
+    sitemap: false,
+  });
+
+  await page({
+    path: '/thanks/list/',
+    title: `Thank you — ${site.name}`,
+    description: "You're on the studio list.",
+    body: T.thanks(site, { label: copy.studioList.label, text: copy.studioList.success }),
+    noindex: true,
+    sitemap: false,
+  });
+
+  await page({
     path: '/404/',
     file: '404.html',
+    noCanonical: true,
     title: `Page not found — ${site.name}`,
     description: 'This page has moved or no longer exists.',
     body: T.notFound(),
     noindex: true,
     sitemap: false,
   });
+
+  await renderAll();
+  const fresh = await portfolioPdf.generate();
+  if (fresh) {
+    site.catalogue = fresh;
+    await renderAll();
+  }
+  if (site.catalogue) await portfolioPdf.publish();
 
   /* ——— Sitemap, robots, manifest, redirects, headers ——— */
   const sitemap = `<?xml version="1.0" encoding="UTF-8"?>
@@ -436,7 +579,62 @@ ${(p.images || []).map((u) => `    <image:image><image:loc>${site.url}${u}</imag
 `;
   await write('sitemap.xml', sitemap.replace(/\n\n/g, '\n'));
 
-  await write('robots.txt', `User-agent: *\nAllow: /\nDisallow: /contact/thanks/\n\nSitemap: ${site.url}/sitemap.xml\n`);
+  // A feed of the works, for followers' readers and discovery services.
+  const xml = (v) => String(v).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+  const updated = new Date().toISOString();
+  await write(
+    'feed.xml',
+    `<?xml version="1.0" encoding="utf-8"?>
+<feed xmlns="http://www.w3.org/2005/Atom">
+  <title>${xml(site.name)} — ${xml(series.name)}</title>
+  <subtitle>${xml(series.summary)}</subtitle>
+  <link href="${site.url}/feed.xml" rel="self"/>
+  <link href="${site.url}/"/>
+  <id>${site.url}/</id>
+  <updated>${updated}</updated>
+  <author><name>${xml(site.name)}</name></author>
+${works
+  .map(
+    (a) => `  <entry>
+    <title>${xml(`${a.title} — ${a.descriptor}`)}</title>
+    <link href="${site.url}${a.url}"/>
+    <id>${site.url}${a.url}</id>
+    <updated>${updated}</updated>
+    <summary>${xml(a.description)}</summary>
+    <content type="html">${xml(`<p><img src="${site.url}${a.image.jpg}" alt="${xml(a.alt)}"></p><p>${xml(a.description)}</p>`)}</content>
+  </entry>`,
+  )
+  .join('\n')}
+</feed>
+`,
+  );
+
+  // llms.txt: a plain-language map of the site for AI assistants and answer engines.
+  await write(
+    'llms.txt',
+    `# ${site.name}
+
+> ${site.discipline} making abstract, expressive landscape paintings of the coast in and around ${site.place}.
+
+${copy.home.statement}
+
+- Series: ${series.name} (${works.length} paintings)
+- Subject: ${series.place}
+- Inquiries and purchases: ${site.url}/contact/${site.email ? `\n- Email: ${site.email}` : ''}${site.instagram ? `\n- Instagram: https://www.instagram.com/${site.instagram}/` : ''}
+
+## Works
+
+${works.map((a) => `- [${a.title}](${site.url}${a.url}): ${a.descriptor}. ${a.description}${[a.medium, a.size && `${a.size.h} × ${a.size.w} ${a.size.unit || 'in'}`, a.year].filter(Boolean).map((x) => ` ${x}.`).join('')} Status: ${a.status || 'inquire'}.`).join('\n')}
+
+## About
+
+- [About the artist](${site.url}/about/): ${copy.about.intro}
+- [Contact and inquiries](${site.url}/contact/)
+- [Portfolio](${site.url}/catalogue/)${site.catalogue ? `\n- [Portfolio PDF](${site.url}${site.catalogue.url})` : ''}
+`,
+  );
+
+  await write('robots.txt', `User-agent: *\nAllow: /\nDisallow: /contact/thanks/\nDisallow: /thanks/\n\nSitemap: ${site.url}/sitemap.xml\n`);
 
   await write(
     'site.webmanifest',
@@ -486,6 +684,7 @@ ${(p.images || []).map((u) => `    <image:image><image:loc>${site.url}${u}</imag
   Referrer-Policy: strict-origin-when-cross-origin
   X-Frame-Options: SAMEORIGIN
   Permissions-Policy: camera=(), microphone=(), geolocation=(), browsing-topics=()
+  Strict-Transport-Security: max-age=31536000
   Content-Security-Policy: default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline'; font-src 'self'; connect-src 'self'; form-action 'self'; frame-ancestors 'self'; base-uri 'self'; object-src 'none'
 
 /assets/*
@@ -493,6 +692,9 @@ ${(p.images || []).map((u) => `    <image:image><image:loc>${site.url}${u}</imag
 
 /images/*
   Cache-Control: public, max-age=31536000, immutable
+
+/downloads/*
+  Content-Disposition: attachment
 `,
   );
 
